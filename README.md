@@ -1,135 +1,135 @@
 # Prisoners' Dilemma — B4B33RPH
 
-Шаблон курсової задачі «Дилема в'язня» (B4B33RPH, FEL ČVUT) плюс набір із 12
-реалізацій гравця, які еволюціонували одна з одної, і турнірний харнес, щоб
-порівнювати їх між собою.
+The course template for the "Prisoner's Dilemma" assignment (B4B33RPH, FEL ČVUT)
+plus a set of 12 player implementations that evolved from one another, and a
+tournament harness for comparing them.
 
-`game.py` та `game_launch.py` — код викладачів (Tomas Svoboda, RPH team), його
-краще не змінювати. Усе інше — моє.
+`game.py` and `game_launch.py` are the teachers' code (Tomas Svoboda, RPH team)
+and are best left untouched. Everything else is mine.
 
 ---
 
-## 1. Що всередині
+## 1. What is in here
 
-| Файл | Призначення |
+| File | Purpose |
 |---|---|
-| `game.py` | Рушій гри: дає двох гравців, крутить `number_of_iterations` раундів, рахує бали за матрицею. **Не змінювати.** |
-| `game_launch.py` | Мінімальний приклад запуску: `player.py` грає сам із собою 20 раундів. |
-| `player.py` | **Поточна здача.** Wary Tit-for-Tat. |
-| `player_best.py` | Той самий код, що в `player.py`, — «чиста» копія фінальної версії. |
-| `player1.py` … `player10.py` | Ітерації стратегії (історія розвитку, див. таблицю нижче). |
-| `tournament.py` | Круговий турнір усіх гравців + профіль проти еталонних стратегій. |
+| `game.py` | The engine: takes two players, runs `number_of_iterations` rounds and scores them with the payoff matrix. **Do not modify.** |
+| `game_launch.py` | Minimal example: `player.py` plays against itself for 20 rounds. |
+| `player.py` | **The current submission.** Wary Tit-for-Tat. |
+| `player_best.py` | The same code as `player.py` — a clean copy of the final version. |
+| `player1.py` … `player10.py` | Strategy iterations (development history, see the table below). |
+| `tournament.py` | Round-robin tournament of all players + profile against reference strategies. |
 
-Потрібен лише Python 3.8+ і стандартна бібліотека — жодних залежностей.
+Python 3.8+ with the standard library is all you need — no dependencies.
 
 ---
 
-## 2. Швидкий старт
+## 2. Quick start
 
 ```bash
-# 1. Базова перевірка: player.py проти самого себе, 20 раундів
+# 1. Basic check: player.py against itself, 20 rounds
 python game_launch.py
 
-# 2. Круговий турнір усіх 12 гравців (20 раундів на матч)
+# 2. Round-robin tournament of all 12 players (20 rounds per match)
 python tournament.py
 
-# 3. Довший турнір + профіль проти AllC / AllD / TFT / Alternator / Random
+# 3. Longer tournament + profile against AllC / AllD / TFT / Alternator / Random
 python tournament.py -n 100 --vs-fixed
 
-# 4. Один матч із повним логом game.py (по раундах)
+# 4. One match with game.py's full per-round log
 python tournament.py --pair player3 player7 -n 6
 ```
 
-Очікуваний результат `python game_launch.py`:
+Expected output of `python game_launch.py`:
 
 ```
 playerA got: 80
 playerB got: 80
 ```
 
-(20 раундів по 4 бали за взаємну кооперацію.)
+(20 rounds at 4 points each for mutual cooperation.)
 
 ---
 
-## 3. Як влаштована гра
+## 3. How the game works
 
-### Матриця виграшів
+### Payoff matrix
 
-`payoff_matrix[moveA][moveB]` = `(бали A, бали B)`, де `0` — кооперація,
-`1` — зрада. Стандартна матриця курсу:
+`payoff_matrix[moveA][moveB]` = `(points for A, points for B)`, where `0` is
+cooperate and `1` is defect. The standard course matrix:
 
-| моя дія ↓ / суперник → | C | D |
+| my move ↓ / opponent → | C | D |
 |---|---|---|
-| **C** (кооперація) | 4 / 4 | 1 / 6 |
-| **D** (зрада) | 6 / 1 | 2 / 2 |
+| **C** (cooperate) | 4 / 4 | 1 / 6 |
+| **D** (defect) | 6 / 1 | 2 / 2 |
 
-### Кодування ходів
+### Move encoding
 
-У `game.py` ходи описані як `0`/`1`, але всі гравці повертають булеві значення:
+`game.py` describes moves as `0`/`1`, but every player returns booleans:
 
 - `False` = **COOPERATE** (C)
 - `True` = **DEFECT** (D)
 
-### Інтерфейс гравця
+### Player interface
 
 ```python
 class MyPlayer:
     def __init__(self, payoff_matrix, number_of_iterations=0): ...
-    def record_last_moves(self, my, enemy): ...   # рушій повідомляє ходи після раунду
-    def move(self): ...                           # повертає False (C) або True (D)
+    def record_last_moves(self, my, enemy): ...   # engine reports moves after a round
+    def move(self): ...                           # returns False (C) or True (D)
 ```
 
-Усередині `__init__` зручно один раз розпакувати матрицю:
+It is convenient to unpack the matrix once in `__init__`:
 
 ```python
-self.reward     = payoff_matrix[0][0][0]  # C,C — обидва кооперують
-self.temptation = payoff_matrix[1][0][0]  # D,C — я зрадив, він кооперував
-self.punishment = payoff_matrix[1][1][0]  # D,D — обидва зраджують
-self.sucker     = payoff_matrix[0][1][0]  # C,D — мене зрадили
+self.reward     = payoff_matrix[0][0][0]  # C,C — both cooperate
+self.temptation = payoff_matrix[1][0][0]  # D,C — I defected, they cooperated
+self.punishment = payoff_matrix[1][1][0]  # D,D — both defect
+self.sucker     = payoff_matrix[0][1][0]  # C,D — I was betrayed
 ```
 
 ---
 
-## 4. Варіанти гравця
+## 4. Player variants
 
-| Файл | Стратегія | Що робить `move()` |
+| File | Strategy | What `move()` does |
 |---|---|---|
-| `player.py`, `player_best.py` | **Wary Tit-for-Tat** | C першим; D в останньому раунді; D, якщо >30% останніх 8 ходів суперника — зради (або 2 зради в перших 3 раундах); прощення пастки C-D-C-D; інакше копіює останній хід |
-| `player1.py` | Sucker punch | C один раз, далі завжди D |
-| `player2.py` | First impression | C першим; далі довічно C, якщо перший хід суперника — C, інакше довічно D |
-| `player3.py` | Tit-for-Tat | C першим, далі копіює останній хід суперника |
-| `player4.py` | TFT + мертві правила | Як `player3`; «покарання за 30%» не працює через `//` |
-| `player5.py` | TFT у термінах матриці | Як `player4`, плюс недосяжна гілка `len == number_of_iterations` |
-| `player6.py` | Випадково став AllC | `2*reward > temptation + sucker` завжди true → після першого ходу завжди C |
-| `player7.py` | Випадково став AllD | Фінальний `return True` перекриває всі правила → C один раз, далі завжди D |
-| `player8.py` | Wary TFT v1 | C, покарання >30% за 8 ходів, прощення C-D-C-D, D в останньому раунді |
-| `player9.py` | Wary TFT v2 | + прощення перед покаранням, дубльована перевірка останнього раунду |
-| `player10.py` | Wary TFT v3 | + правило коротких ігор (2 зради до 4-го ходу → D) |
+| `player.py`, `player_best.py` | **Wary Tit-for-Tat** | opens with C; D in the last round; D when more than 30% of the opponent's last 8 moves were defections (or 2 defections within the first 3 rounds); escapes the C-D-C-D trap; otherwise copies the last move |
+| `player1.py` | Sucker punch | C once, then always D |
+| `player2.py` | First impression | opens with C; then C for ever if the opponent's first move was C, otherwise D for ever |
+| `player3.py` | Tit-for-Tat | opens with C, then copies the opponent's last move |
+| `player4.py` | TFT + dead rules | as `player3`; the "30% punishment" never fires because of `//` |
+| `player5.py` | TFT in matrix terms | as `player4`, plus an unreachable `len == number_of_iterations` branch |
+| `player6.py` | Accidental AllC | `2*reward > temptation + sucker` is always true → always C after the first move |
+| `player7.py` | Accidental AllD | a trailing `return True` overrides every rule → C once, then always D |
+| `player8.py` | Wary TFT v1 | C, >30% punishment over the last 8 moves, C-D-C-D forgiveness, D in the last round |
+| `player9.py` | Wary TFT v2 | + forgiveness before punishment, duplicated last-round check |
+| `player10.py` | Wary TFT v3 | + short-game rule (2 defections before round 4 → D) |
 
-Детальний розбір кожної стратегії (порядок перевірок, сильні та слабкі сторони,
-мертвий код) — у шапці відповідного файлу.
+A detailed breakdown of every strategy (order of checks, strengths, weaknesses,
+dead code) is in the header of the corresponding file.
 
 ---
 
-## 5. Турнір
+## 5. The tournament
 
-`tournament.py` бере логіку з `game.py` (`class Game`) і лише вирішує, хто з ким
-грає:
+`tournament.py` reuses the logic from `game.py` (`class Game`) and only decides
+who plays whom:
 
-- **круговий турнір** — кожна пара грає один матч; матриця симетрична, тому
-  перестановка місць лише міняє бали місцями;
-- **профіль** (`--vs-fixed`) — кожен гравець проти п'яти еталонів: `AllC`
-  (завжди C), `AllD` (завжди D), `TFT`, `Alt` (C,D,C,D…), `Rand` (випадково).
+- **round robin** — every pair plays one match; the matrix is symmetric, so
+  swapping the seats would only swap the two payoffs;
+- **profile** (`--vs-fixed`) — every player against five reference strategies:
+  `AllC` (always C), `AllD` (always D), `TFT`, `Alt` (C,D,C,D…), `Rand` (random).
 
-| Прапорець | Дія |
+| Flag | Effect |
 |---|---|
-| `-n, --iterations N` | раундів на матч (типово 20) |
-| `--vs-fixed` | додати профіль проти еталонних стратегій |
-| `--no-iterations` | не передавати `number_of_iterations` гравцям — точно як `game_launch.py` |
-| `--pair A B` | один матч між модулями `A` і `B` з покроковим логом `game.py` |
-| `--seed N` | сід для `Rand` (типово 0; перезастосовується перед кожним матчем, тому прогін відтворюваний) |
+| `-n, --iterations N` | rounds per match (default 20) |
+| `--vs-fixed` | add the profile against the reference strategies |
+| `--no-iterations` | do not pass `number_of_iterations` to the players — exactly like `game_launch.py` |
+| `--pair A B` | a single match between modules `A` and `B` with `game.py`'s per-round log |
+| `--seed N` | seed for `Rand` (default 0; re-applied before every match, so a run is reproducible) |
 
-Приклад виводу `python tournament.py --vs-fixed` (20 раундів):
+Sample output of `python tournament.py --vs-fixed` (20 rounds):
 
 ```
 RANKING (total points, average per match)
@@ -149,46 +149,50 @@ player6     80          20          80          50          59          57.8
 ...
 ```
 
-Як це читати: 20 раундів — максимум 120 балів проти AllC і 40 проти AllD.
-`player1`/`player7` виграють у «наївних» (118 проти AllC), але програють
-усьому, що карає (`46` проти TFT), тому в сумі вони внизу. Wary TFT стабільно
-тримає `82` проти AllC і TFT і `39` проти AllD — це і є компроміс «не бути
-експлуатованим, але й не палити мости».
+How to read it: 20 rounds mean a maximum of 120 points against AllC and 40
+against AllD. `player1`/`player7` beat the naive opponents (118 against AllC)
+but lose to everything that punishes defection (`46` against TFT), so they end
+up at the bottom overall. Wary TFT holds a steady `82` against AllC and TFT and
+`39` against AllD — that is the "don't get exploited, don't burn bridges"
+compromise.
 
-### Додати свого гравця в турнір
+### Adding your own player to the tournament
 
-1. Покласти файл `playerX.py` з `class MyPlayer` у корінь проєкту.
-2. Додати `"playerX"` у список `PLAYER_MODULES` у `tournament.py`.
+1. Drop a `playerX.py` with `class MyPlayer` in the project root.
+2. Add `"playerX"` to `PLAYER_MODULES` in `tournament.py`.
 
-Модуль завантажується через `importlib`, тому достатньо, щоб він лежав поруч.
-
----
-
-## 6. Пастки, на які я наступив
-
-1. **`number_of_iterations` = 0.** `game_launch.py` створює гравця як
-   `MyPlayer(payoff_matrix)`, тому всі правила «зрадити в останньому раунді»
-   мовчки вимкнені. `tournament.py` за замовчуванням передає число раундів;
-   `--no-iterations` відтворює саме поведінку `game_launch.py`.
-2. **`False` = C, `True` = D**, хоча в `game.py` написано 0/1 — легко
-   переплутати при читанні.
-3. **Цілочисельне ділення.** `falses // len(...) > 0.3` у `player4.py`/`player5.py`
-   дає 0, тому правило покарання не спрацьовує. Треба `/`, як у `player6.py`.
-4. **`==` замість `=`.** У `player2.py` рядок `self.enemy_moves[0]==True` — це
-   порівняння, а не присвоєння; воно нічого не робить.
-5. **Одна умова, що перекриває все.** У `player6.py`/`player7.py` одна
-   беззастережна умова робить решту правил недосяжними — тому «розумні» описи
-   в шапках цих файлів описують реальну, а не задуману поведінку.
-6. **`game.py` друкує кожен раунд** (і `playerB.my_moves`), тому:
-   - `tournament.py` глушить цей вивід через `contextlib.redirect_stdout`,
-     крім режиму `--pair`;
-   - будь-який опонент мусить мати атрибути `my_moves`, `enemy_moves` і метод
-     `record_last_moves`, інакше `game.Game.run()` впаде.
+Modules are loaded with `importlib`, so living next to the script is enough.
 
 ---
 
-## 7. Авторство
+## 6. Pitfalls I ran into
 
-- `game.py`, `game_launch.py` — Tomas Svoboda та команда RPH, FEL ČVUT
-  (навчальний матеріал курсу B4B33RPH).
-- `player*.py`, `tournament.py`, `README.md` — моя робота.
+1. **`number_of_iterations` = 0.** `game_launch.py` builds the player as
+   `MyPlayer(payoff_matrix)`, so every "defect in the last round" rule is
+   silently disabled. `tournament.py` passes the round count by default;
+   `--no-iterations` reproduces exactly what `game_launch.py` does.
+2. **`False` = C, `True` = D**, even though `game.py` writes 0/1 — easy to mix
+   up while reading.
+3. **Integer division.** `falses // len(...) > 0.3` in `player4.py`/`player5.py`
+   yields 0, so the punishment rule never fires. It needs `/`, as in
+   `player6.py`.
+4. **`==` instead of `=`.** In `player2.py` the line
+   `self.enemy_moves[0]==True` is a comparison, not an assignment; it does
+   nothing.
+5. **One condition that shadows everything.** In `player6.py`/`player7.py` a
+   single unconditional check makes the remaining rules unreachable — which is
+   why the headers of those two files describe the actual behaviour rather than
+   the intended one.
+6. **`game.py` prints every round** (including `playerB.my_moves`), therefore:
+   - `tournament.py` silences that output with `contextlib.redirect_stdout`,
+     except in `--pair` mode;
+   - any opponent must expose `my_moves`, `enemy_moves` and
+     `record_last_moves`, otherwise `game.Game.run()` raises.
+
+---
+
+## 7. Credits
+
+- `game.py`, `game_launch.py` — Tomas Svoboda and the RPH team, FEL ČVUT
+  (course material for B4B33RPH).
+- `player*.py`, `tournament.py`, `README.md` — my own work.
